@@ -51,8 +51,8 @@ Root allowed, writable root filesystem, no limits, and `drop: ["ALL"]` indented 
 
 - **Supply chain of the pipeline itself:** actions are pinned by commit SHA, and Trivy, gitleaks and Conftest are downloaded as release binaries and verified against a hard-coded SHA-256 instead of using their actions (after the `trivy-action` tag hijack in March 2026, GHSA-69fq-xp46-6x23).
 - **Least privilege:** `GITHUB_TOKEN` is read-only; only the Semgrep job gets `security-events: write`; `persist-credentials: false`.
-- **Actionable gates:** Trivy blocks on HIGH/CRITICAL with a fix available; unfixed CVEs are tracked, not used to break builds.
-- **Container:** numeric `USER 10001`, so `runAsNonRoot` can be verified; read-only root filesystem with an `emptyDir` for `/tmp`; `seccompProfile: RuntimeDefault`; no service account token.
+- **Actionable gates:** Trivy blocks on HIGH/CRITICAL with a fix available; CVEs without a fix are neither reported nor used to break builds (`--ignore-unfixed`).
+- **Container:** numeric `USER 10001:10001` (non-root user and group), so `runAsNonRoot` can be verified; read-only root filesystem with an `emptyDir` for `/tmp`; `seccompProfile: RuntimeDefault`; no service account token.
 
 ## Limitations
 
@@ -60,6 +60,9 @@ Root allowed, writable root filesystem, no limits, and `drop: ["ALL"]` indented 
 - Policies only evaluate what is in the file: an empty manifest passes (visible in the history of #7). Schema validation (e.g. kubeconform) would cover it.
 - The image is built and scanned but not published; the manifest exists as the target of the policies, it is not deployed.
 - Scanner versions and hashes are updated by hand.
+- Semgrep is pinned by version but installed with `pip` without hash checking (its dependencies are not pinned), and the `p/python` rules are downloaded from the Semgrep registry on every run, so results can change without a commit.
+- The base image is referenced by tag, not by digest, and `apt-get upgrade` runs at build time: the image picks up Debian security fixes on every build, but builds are not reproducible. Pinning the digest would need automated updates (e.g. Dependabot) so it does not go stale.
+- The policies only check `containers` in `Deployment` manifests: `initContainers`, bare Pods and other workload kinds (StatefulSet, DaemonSet, Job) are not evaluated.
 
 ## Run locally
 
